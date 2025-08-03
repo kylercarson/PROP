@@ -1,0 +1,225 @@
+; Project - PROP
+		area Project, code, readonly
+			export __main
+__main		proc	
+
+;setup servo time values
+	LDR r7, =position
+	LDRH r9, [r7, #0x04];counter clockwise lower limit
+	LDRH r10, [r7, #0x06];counter clockwise lower limit
+	LDRH r11, [r7, #0x04]; clockwise high sig
+	LDRH r12, [r7, #0x06]; clockwise low sig
+
+;configure 4.0, 4.1, 4.2 as input
+	LDR r0, =0x40004C00
+	ADD r0, #0x21
+	
+	MOV r1, #0x00 ;4.0, 4.1 as input
+	STRB r1, [r0, #0x04]
+	
+	MOV r1, #0x07 ;4.0, 4.1  internal R enabled
+	STRB r1, [r0, #0x06]
+	
+	MOV r1, #0x07 ; 4.0, 4.1 pull up
+	STRB r1, [r0, #0x02]
+	
+;configure 5.0, 5.1 (changed t0 5.2) as out
+	ldr r0, =0x40004C00
+	add r0, #0x40
+	mov r1, #0x07
+	strb r1, [r0, #0x04]
+	mov r1, #0x00
+	strb r1, [r0, #0x02]
+	
+;configure P3.7 as output
+	LDR r8, =0x40004C00
+	ADD r8, #0x20
+	MOV r1, #0x80
+	STRB r1, [r8, #0x04]
+	MOV r5, #0x00
+	STRB r5, [r8, #0x02]
+
+	
+;check inputs
+servo
+	LDR r0, =0x40004C00
+	ADD r0, #0x21
+	LDRB r1, [r0]
+	and r1, r1, #0x03
+	cmp r1, #0x02
+	BEQ counterclock
+	
+	LDRB r1, [r0]
+	AND r1, r1, #0x03
+	cmp r1, #0x01
+	BEQ clockwise
+	
+;check motor input 4.2
+	LDRB r1, [r0]
+	AND r1, r1, #0x04
+	cmp r1, #0x04
+	BNE MotorEngage
+;short motor if button not pressed
+	LDR r0, =0x40004C00
+	ADD r0, #0x40
+;turn motor off (5.0 off) but keep shorted if already
+	LDRB r1, [r0]
+	AND r1, r1, #0x02
+	STRB r1, [r0, #0x02]
+;engage dynamic break (short motor, 5.2 on)
+	MOV r1, #0x04
+	STRB r1, [r0, #0x02]
+
+	
+	;turn off P3.7 (servo signal) if checks fail
+	LDR r8, =0x40004C00
+	ADD r8, #0x20
+	MOV r5, #0x00
+	STRB r5, [r8, #0x02]
+	
+	B servo
+	
+counterclock
+	LDR r7, =position
+    LDRH r5, [r7];max counter clockwise high time
+	LDRH r6, [r7, #0x02];max counter clockwise low time
+	CMP r9, r5
+	
+	BLE signal
+	SUB r9, r9, #50
+	ADD r10, r10, #50
+	B signal
+	
+clockwise
+	LDR r7, =position
+    LDRH r5, [r7, #0x04];max counter clockwise high time
+	LDRH r6, [r7, #0x06];max counter clockwise low time
+	CMP r9, r5
+	
+	BGE signal
+	ADD r9, r9, #50
+	SUB r10, r10, #50
+	B signal
+	
+MotorEngage
+	ldr r0, =0x40004C00
+	add r0, #0x40
+;turn motor short off (5.1 off) but keep motor on if on
+	LDRB r2, [r0]
+	AND r2, r2, #01
+	STRB r2, [r0, #0x02]
+;turn motor on (5.0 on)
+	MOV r1, #0x01
+	STRB r1, [r0, #0x02]
+	
+;--------------------------------------------------------------
+	LDR r3, =0x2FFFFF
+loop3
+	SUBS r3, r3, #1
+	BNE loop3
+;--------------------------------------------------------------
+	B servo
+
+	
+;need count of #0x0000EA60 for 20 ms PWM
+;need count of #0xBB8 for 1 ms, counterclockwise
+;19ms = 
+
+;need count of #0x1770 for 2 ms
+;D2F0 for 18 ms
+
+;.5ms = 0x5dc
+;19.5ms = 0xE484
+
+;.3ms = 0x384
+;19.7ms = 0xE6DC
+
+;2.5ms = 1D4C
+;17.5ms = 0xCD14
+
+;systick STRELOAD address, sets count
+;set to 1ms for counter clockwise
+signal	LDR r0, =0xE000E000
+	ADD r0, #0x14
+	LDR r2, [r0]
+	LDR r1, =0xFF000000
+	AND r2, r1, r2
+	ORR r2, r9, r2
+	STR r2, [r0]
+	
+;systick STCTRL address
+	LDR r0, =0xE000E000
+	ADD r0, #0x10
+	
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFF8
+	AND r2, r1, r2
+	LDR r1, =0x5
+	ORR r2, r1, r2
+	STR r2, [r0]
+	
+;turn on P3.7 after timer enabled
+	LDR r8, =0x40004C00
+	ADD r8, #0x20
+	MOV r5, #0x00
+	STRB r5, [r8, #0x02]
+	
+;check if count flag
+cont	LDR r2, [r0]
+	LDR r1, =0x00010000
+	AND r2, r1, r2
+	CMP r2, r1
+	BNE cont
+	
+	
+;turn off P3.7 after flag is thrown
+	LDR r8, =0x40004C00
+	ADD r8, #0x20
+	MOV r5, #0x80
+	STRB r5, [r8, #0x02]
+
+;turn off for 18ms now
+;disable timer
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFFE
+	AND r2, r1, r2
+	STR r2, [r0]
+;load 19ms
+	LDR r0, =0xE000E000
+	ADD r0, #0x14
+	LDR r2, [r0]
+	LDR r1, =0xFF000000
+	AND r2, r1, r2
+	ORR r2, r10, r2
+	STR r2, [r0]
+
+;enable timer;
+	LDR r0, =0xE000E000
+	ADD r0, #0x10
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFF8
+	AND r2, r1, r2
+	LDR r1, =0x5
+	ORR r2, r1, r2
+	STR r2, [r0]
+	
+;check if count flag
+cont1	LDR r2, [r0]
+	LDR r1, =0x00010000
+	AND r2, r1, r2
+	CMP r2, r1
+	BNE cont1
+	B servo
+	
+;2.5ms = 1D4C
+;17.5ms = 0xCD14
+;.5ms = 0x5dc
+;19.5ms = 0xE484
+	AREA ServoPosition, DATA, READONLY
+position
+	DCW 0x5DC, 0xE484, 0x1D4C, 0xCD14
+
+	
+
+		endp
+		end

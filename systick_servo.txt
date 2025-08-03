@@ -1,0 +1,227 @@
+; Lab 6 - 16x2 LCD display
+		area Lab6, code, readonly
+			export __main
+__main		proc	
+
+;configure 4.0, 4.1 as input
+	LDR r0, =0x40004C00
+	ADD r0, #0x21
+	
+	MOV r1, #0x00 ;4.0, 4.1 as input
+	STRB r1, [r0, #0x04]
+	
+	MOV r1, #0x03 ;4.0, 4.1  internal R enabled
+	STRB r1, [r0, #0x06]
+	
+	MOV r1, #0x03 ; 4.0, 4.1 pull up
+	STRB r1, [r0, #0x02]
+	
+	;configure P5.7 as output
+	LDR r8, =0x40004C00
+	ADD r8, #0x40
+	MOV r1, #0x80
+	STRB r1, [r8, #0x04]
+	MOV r5, #0x00
+	STRB r5, [r8, #0x02]
+
+;configure P3.7 as output
+	LDR r8, =0x40004C00
+	ADD r8, #0x20
+	MOV r1, #0x80
+	STRB r1, [r8, #0x04]
+	MOV r5, #0x00
+	STRB r5, [r8, #0x02]
+
+	
+;check inputs
+
+servo	LDR r0, =0x40004C00
+	ADD r0, #0x21
+	LDR r1, [r0]
+	and r1, r1, #0x01
+	cmp r1, #0x01
+	BNE aclock
+	
+
+	
+	LDR r1, [r0]
+	AND r1, r1, #0x02
+	cmp r1, #0x02
+	BNE clock
+	B servo
+	
+;need count of #0x0000EA60 for 20 ms PWM
+;need count of #0xBB8 for 1 ms, counterclockwise
+;19ms = 
+
+;need count of #0x1770 for 2 ms
+;D2F0 for 18 ms
+
+;.5ms = 0x5dc
+;19.5ms = 0xE484
+
+;.3ms = 0x384
+;19.7ms = 0xE6DC
+
+;2.5ms = 1D4C
+;17.5ms = 0xCD14
+
+;systick STRELOAD address, sets count
+;set to 1ms for counter clockwise
+clock	LDR r0, =0xE000E000
+	ADD r0, #0x14
+	LDR r2, [r0]
+	LDR r1, =0xFF000000
+	AND r2, r1, r2
+	LDR r1, =0x5dc
+	ORR r2, r1, r2
+	STR r2, [r0]
+
+;systick STCTRL address
+	LDR r0, =0xE000E000
+	ADD r0, #0x10
+	
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFF8
+	AND r2, r1, r2
+	LDR r1, =0x5
+	ORR r2, r1, r2
+	STR r2, [r0]
+	
+;turn on P3.7 after timer enabled
+	MOV r5, #0x00
+	STRB r5, [r8, #0x02]
+	
+;check if count flag
+conta	LDR r2, [r0]
+	LDR r1, =0x00010000
+	AND r2, r1, r2
+	CMP r2, r1
+	BNE conta
+	
+;turn off P3.7 after flag is thrown
+	MOV r5, #0x80
+	STRB r5, [r8, #0x02]
+	
+;turn off for 18ms now
+;disable timer
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFFE
+	AND r2, r1, r2
+	STR r2, [r0]
+;load 19ms
+	LDR r0, =0xE000E000
+	ADD r0, #0x14
+	LDR r2, [r0]
+	LDR r1, =0xFF000000
+	AND r2, r1, r2
+	LDR r1, =0xCD14
+	ORR r2, r1, r2
+	STR r2, [r0]
+
+;enable timer;
+	LDR r0, =0xE000E000
+	ADD r0, #0x10
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFF8
+	AND r2, r1, r2
+	LDR r1, =0x5
+	ORR r2, r1, r2
+	STR r2, [r0]
+
+;check if count flag
+cont1a	LDR r2, [r0]
+	LDR r1, =0x00010000
+	AND r2, r1, r2
+	CMP r2, r1
+	BNE cont1a
+	B servo
+	
+
+;need count of #0x0000EA60 for 20 ms PWM
+;need count of #0xBB8 for 1 ms, counterclockwise
+;need count of #0x1770 for 2 ms
+;D2F0 for 18 ms
+
+;systick STRELOAD address, sets count
+;set to 2ms for counter clockwise
+aclock	LDR r0, =0xE000E000
+
+	mov r6, #0x80
+	strb r6, [r8, #0x02]
+	
+	ADD r0, #0x14
+	LDR r2, [r0]
+	LDR r1, =0xFF000000
+	AND r2, r1, r2
+	LDR r1, =0x1D4C
+	ORR r2, r1, r2
+	STR r2, [r0]
+
+;systick STCTRL address
+	LDR r0, =0xE000E000
+	ADD r0, #0x10
+	
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFF8
+	AND r2, r1, r2
+	LDR r1, =0x5
+	ORR r2, r1, r2
+	STR r2, [r0]
+	
+;turn on P3.7 after timer enabled
+	MOV r5, #0x00
+	STRB r5, [r8, #0x02]
+	
+;check if count flag
+cont	LDR r2, [r0]
+
+	LDR r1, =0x00010000
+	AND r2, r1, r2
+	CMP r2, r1
+	BNE cont
+	
+;turn off P3.7 after flag is thrown
+	MOV r5, #0x80
+	STRB r5, [r8, #0x02]
+	
+;turn off for 18ms now
+;disable timer
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFFE
+	AND r2, r1, r2
+	STR r2, [r0]
+;load 18ms
+	LDR r0, =0xE000E000
+	ADD r0, #0x14
+	LDR r2, [r0]
+	LDR r1, =0xFF000000
+	AND r2, r1, r2
+	LDR r1, =0xD2F0
+	ORR r2, r1, r2
+	STR r2, [r0]
+
+;enable timer;
+	LDR r0, =0xE000E000
+	ADD r0, #0x10
+	LDR r2, [r0]
+	LDR r1, =0xFFFEFFF8
+	AND r2, r1, r2
+	LDR r1, =0x5
+	ORR r2, r1, r2
+	STR r2, [r0]
+
+;check if count flag
+cont1	LDR r2, [r0]
+	LDR r1, =0x00010000
+	AND r2, r1, r2
+	CMP r2, r1
+	BNE cont1
+	B servo
+	
+
+
+			
+			endp
+			
+			end
